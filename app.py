@@ -1,111 +1,170 @@
-from flask import Flask, request, jsonify
-
-import pandas as pd
+from flask import Flask, render_template, request
 import pickle
+import pandas as pd
+
+# Load model files
+model = pickle.load(open("model.pkl", "rb"))
+scaler = pickle.load(open("scaler.pkl", "rb"))
+columns = pickle.load(open("columns.pkl", "rb"))
 
 app = Flask(__name__)
 
-# Load saved files
-with open("model.pkl", "rb") as f:
-    model = pickle.load(f)
 
-with open("scaler.pkl", "rb") as f:
-    scaler = pickle.load(f)
-
-with open("columns.pkl", "rb") as f:
-    columns = pickle.load(f)
-
+# =====================================================
+# HOME PAGE
+# =====================================================
 
 @app.route("/")
 def home():
-    return "Customer Churn Prediction API Running"
+    return render_template("index.html")
 
+
+# =====================================================
+# PREDICTION ROUTE
+# =====================================================
 
 @app.route("/predict", methods=["POST"])
 def predict():
 
-    data = request.json
+    # =========================
+    # GET FORM DATA
+    # =========================
+
+    tenure = int(request.form["tenure"])
+
+    monthly_charges = float(
+        request.form["MonthlyCharges"]
+    )
+
+    total_charges = float(
+        request.form["TotalCharges"]
+    )
+
+    senior_citizen = int(
+        request.form["SeniorCitizen"]
+    )
+
+    gender = request.form["gender"]
+
+    partner = request.form["Partner"]
+
+    dependents = request.form["Dependents"]
+
+    phone_service = request.form["PhoneService"]
+
+    internet_service = request.form["InternetService"]
+
+    online_security = request.form["OnlineSecurity"]
+
+    tech_support = request.form["TechSupport"]
+
+    contract = request.form["Contract"]
+
+
+    # =========================
+    # CREATE USER DICTIONARY
+    # =========================
 
     user_dict = {
 
-        'SeniorCitizen': data['SeniorCitizen'],
-        'tenure': data['tenure'],
-        'MonthlyCharges': data['MonthlyCharges'],
-        'TotalCharges': data['TotalCharges']
+        'SeniorCitizen': senior_citizen,
+
+        'tenure': tenure,
+
+        'MonthlyCharges': monthly_charges,
+
+        'TotalCharges': total_charges
     }
 
-    # One-hot encoding manually
+
+    # =========================
+    # ONE-HOT ENCODING
+    # =========================
 
     user_dict['gender_Male'] = (
-        1 if data['gender'] == "Male" else 0
+        1 if gender == "Male" else 0
     )
 
     user_dict['Partner_Yes'] = (
-        1 if data['Partner'] == "Yes" else 0
+        1 if partner == "Yes" else 0
     )
 
     user_dict['Dependents_Yes'] = (
-        1 if data['Dependents'] == "Yes" else 0
+        1 if dependents == "Yes" else 0
     )
 
     user_dict['PhoneService_Yes'] = (
-        1 if data['PhoneService'] == "Yes" else 0
+        1 if phone_service == "Yes" else 0
     )
 
     user_dict['InternetService_Fiber optic'] = (
-        1 if data['InternetService'] == "Fiber optic" else 0
+        1 if internet_service == "Fiber optic" else 0
     )
 
     user_dict['InternetService_No'] = (
-        1 if data['InternetService'] == "No" else 0
+        1 if internet_service == "No" else 0
     )
 
     user_dict['OnlineSecurity_Yes'] = (
-        1 if data['OnlineSecurity'] == "Yes" else 0
+        1 if online_security == "Yes" else 0
     )
 
     user_dict['TechSupport_Yes'] = (
-        1 if data['TechSupport'] == "Yes" else 0
+        1 if tech_support == "Yes" else 0
     )
 
     user_dict['Contract_One year'] = (
-        1 if data['Contract'] == "One year" else 0
+        1 if contract == "One year" else 0
     )
 
     user_dict['Contract_Two year'] = (
-        1 if data['Contract'] == "Two year" else 0
+        1 if contract == "Two year" else 0
     )
 
-    # Create DataFrame
+
+    # =========================
+    # CREATE DATAFRAME
+    # =========================
+
     user_data = pd.DataFrame([user_dict])
+
 
     # Add missing columns
     for column in columns:
 
         if column not in user_data.columns:
+
             user_data[column] = 0
+
 
     # Arrange columns
     user_data = user_data[columns]
 
+
     # Scale data
     user_data = scaler.transform(user_data)
+
 
     # Prediction
     prediction = model.predict(user_data)[0]
 
+
+    # Result
     if prediction == 1:
-        result = "LIKELY TO CHURN"
+        result = "Customer is LIKELY TO CHURN"
     else:
-        result = "LIKELY TO STAY"
+        result = "Customer is LIKELY TO STAY"
 
-    return jsonify({
-        "prediction": result
-    })
 
+    return render_template(
+        "index.html",
+        prediction_text=result
+    )
+
+
+# =====================================================
+# RUN APP
+# =====================================================
 
 if __name__ == "__main__":
-    app.run(
-        host="0.0.0.0",
-        port=5000
-    )
+    app.run(debug=True)
